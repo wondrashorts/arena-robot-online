@@ -1,0 +1,60 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arena Robot Online</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#0a0e14;color:#e8eef6}
+header{padding:20px;text-align:center;background:radial-gradient(600px 200px at 50% 0,#1d3a5f,#0a0e14)}
+h1{margin:0;font-size:30px;letter-spacing:1px}header p{color:#9fb3c8;margin:6px 0 0}
+main{max-width:980px;margin:auto;padding:14px;display:grid;gap:14px}
+.card{background:#121a26;border:1px solid #24344a;border-radius:14px;padding:16px}
+input,select,button{font:inherit;border-radius:9px;border:1px solid #33465f;background:#0d141f;color:#e8eef6;padding:10px}
+button{background:#f59e0b;color:#111;font-weight:700;border:0;cursor:pointer}button.ghost{background:#1c2a3d;color:#e8eef6}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:130px}
+.moves{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:10px 0}
+.move{text-align:left;background:#0d141f;color:#e8eef6;border:1px solid #33465f;font-weight:400}
+.move.on{border-color:#f59e0b;background:#2a2110}.move small{display:block;color:#9fb3c8;margin-top:3px}
+table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #24344a;text-align:left}
+#log{height:230px;overflow:auto;background:#070b11;border-radius:10px;padding:12px;font-family:ui-monospace,monospace;font-size:13px;line-height:1.7}
+.hp{display:flex;gap:10px;align-items:center;margin:8px 0}.bar{flex:1;height:16px;background:#263449;border-radius:8px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#a3e635);transition:width .3s}
+.err{color:#f87171;min-height:20px}.ok{color:#4ade80}iframe{width:100%;height:520px;border:0;border-radius:12px;background:#000}
+@media(max-width:600px){iframe{height:420px}h1{font-size:24px}}
+</style></head><body>
+<header><h1>🤖 ARENA ROBOT ONLINE</h1><p>Upload botmu, draft jurus 12 poin, tanding otomatis, naikkan rating Elo!</p></header>
+<main>
+<section class="card"><h2 id="who">Buat akun / Login</h2>
+<div class="row"><input id="name" placeholder="Nama pemain"><input id="pin" type="password" placeholder="PIN (min 4)"><input id="bot" placeholder="Nama bot"></div>
+<div class="row" style="margin-top:8px"><select id="skin"></select><button id="register">Upload Bot &amp; Tanding</button><button id="login" class="ghost">Login</button><button id="find" class="ghost">Match Otomatis</button></div>
+<p>Poin draft: <b id="pts">0</b>/12 — klik jurus untuk pilih/batal.</p><div class="moves" id="moves"></div>
+<div class="err" id="err"></div></section>
+<section class="card"><h2>Pertarungan</h2>
+<div class="hp"><b id="na">—</b><div class="bar"><i id="ha" style="width:100%"></i></div><span id="hpa">100</span></div>
+<div class="hp"><b id="nb">—</b><div class="bar"><i id="hb" style="width:100%"></i></div><span id="hpb">100</span></div>
+<div id="log">Belum ada match. Upload bot atau tekan Match Otomatis.</div></section>
+<section class="card"><h2>🏆 Leaderboard</h2><div id="lb">Memuat…</div></section>
+<section class="card"><h2>Riwayat Match</h2><div id="recent">—</div></section>
+<section class="card"><h2>Arena 3D</h2><iframe src="arena.html" title="Arena Robot Petarung 3D" loading="lazy"></iframe></section>
+</main>
+<script>
+const API="https://arena-robot-online.wondrashorts.workers.dev";let token=localStorage.getItem("arena_token")||"",selected=new Set(),catalog=[];
+const $=id=>document.getElementById(id);
+async function api(path,body){const r=await fetch(API+path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);return d}
+function pts(){return[...selected].reduce((s,id)=>s+(catalog.find(m=>m.id===id)?.cost||0),0)}
+function drawMoves(){$("moves").innerHTML=catalog.map(m=>`<button class="move ${selected.has(m.id)?"on":""}" data-id="${m.id}"><b>${m.name}</b> · ${m.cost} poin<small>Damage ${m.dmg} · Cooldown ${m.cd} dtk · Jarak ${m.range}</small></button>`).join("");
+document.querySelectorAll(".move").forEach(b=>b.onclick=()=>{selected.has(b.dataset.id)?selected.delete(b.dataset.id):selected.add(b.dataset.id);$("pts").textContent=pts();drawMoves()});$("pts").textContent=pts()}
+async function refresh(){try{const s=await api("/api/state");catalog=s.moves;drawMoves();
+$("skin").innerHTML=s.skins.map(x=>`<option>${x}</option>`).join("");
+if(s.me){$("who").textContent=`Halo ${s.me.name} — bot ${s.me.botName} · rating ${s.me.rating}`;$("bot").value=s.me.botName;selected=new Set(s.me.moves);drawMoves()}
+$("lb").innerHTML="<table><tr><th>#</th><th>Bot</th><th>Pemain</th><th>Rating</th><th>W-L</th><th></th></tr>"+s.leaderboard.map((p,i)=>`<tr><td>${i+1}</td><td><b>${p.botName}</b></td><td>${p.name}</td><td>${p.rating}</td><td>${p.wins}-${p.losses}</td><td><button class="ghost" onclick="challenge(${p.id})">Tantang</button></td></tr>`).join("")+"</table>";
+$("recent").innerHTML=s.recent.length?s.recent.map(m=>`<div>#${m.id} ${m.a_name} vs ${m.b_name} — skor ${m.score}</div>`).join(""):"Belum ada match.";
+}catch(e){$("err").textContent=e.message}}
+async function play(match){if(!match)return;$("na").textContent=match.a;$("nb").textContent=match.b;$("log").innerHTML="";
+for(const e of match.log){const d=document.createElement("div");d.textContent=`[${e.t}s] ${e.text}`;$("log").appendChild(d);$("log").scrollTop=1e9;
+if(e.hp){$("ha").style.width=e.hp[0]+"%";$("hb").style.width=e.hp[1]+"%";$("hpa").textContent=e.hp[0];$("hpb").textContent=e.hp[1]}
+await new Promise(r=>setTimeout(r,e.type==="round"||e.type==="ko"?650:130))}
+const d=document.createElement("div");d.className="ok";d.textContent=`🏆 ${match.winner} menang ${match.score.join("-")} · rating ±${match.delta}`;$("log").appendChild(d);refresh()}
+window.challenge=async id=>{try{$("err").textContent="";play((await api("/api/challenge",{opponentId:id})).match)}catch(e){$("err").textContent=e.message}};
+$("register").onclick=async()=>{try{$("err").textContent="";const d=await api("/api/register",{name:$("name").value,pin:$("pin").value,botName:$("bot").value,skin:$("skin").value,moves:[...selected]});
+token=d.token;localStorage.setItem("arena_token",token);await refresh();play(d.match)}catch(e){$("err").textContent=e.message}};
+$("login").onclick=async()=>{try{const d=await api("/api/login",{name:$("name").value,pin:$("pin").value});token=d.token;localStorage.setItem("arena_token",token);$("err").textContent="";refresh()}catch(e){$("err").textContent=e.message}};
+$("find").onclick=async()=>{try{$("err").textContent="";play((await api("/api/findmatch",{})).match)}catch(e){$("err").textContent=e.message}};
+refresh();
+</script></body></html>
